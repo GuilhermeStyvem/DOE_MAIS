@@ -1,65 +1,36 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
+// Tokens extraídos do styles.css da versão web do DOE+.
+export const colors = {
+  bg: "#F8F5F1",
+  ink: "#2D2020",
+  dark: "#2E2222",
+  crimson: "#9D122B",
+  crimsonText: "#97132C",
+  crimsonBright: "#A5132D",
+  pink: "#EF4355",
+  blush: "#F0DCDE",
+  rose: "#E5C8CA",
+  roseText: "#D06373",
+  roseLabel: "#C7959D",
+  line: "#D9CCC5",
+  lineInput: "#DED3CC",
+  inputBg: "#FFFDFA",
+  inputInk: "#302323",
+  label: "#685653",
+  muted: "#74625F",
+  mutedSoft: "#7D6B68",
+  faint: "#998985",
+  faintest: "#AA9B96",
+  navInk: "#4B3736",
+  errorBg: "#F8E1E3",
+  white: "#FFFFFF",
+};
 
-import '@/global.css';
-
-import { Platform } from 'react-native';
-
-export const Colors = {
-  light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
-  },
-  dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
-  },
-} as const;
-
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
-
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
-
-export const Spacing = {
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
-} as const;
-
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;
+// Nomes das fontes carregadas em app/_layout.tsx (DM Serif Display + Manrope).
+export const fonts = {
+  serif: "DMSerifDisplay_400Regular",
+  serifItalic: "DMSerifDisplay_400Regular_Italic",
+  regular: "Manrope_400Regular",
+  semibold: "Manrope_600SemiBold",
+  bold: "Manrope_700Bold",
+  extrabold: "Manrope_800ExtraBold",
+};
