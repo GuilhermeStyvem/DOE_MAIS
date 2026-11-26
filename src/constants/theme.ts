@@ -34,3 +34,26 @@ export const fonts = {
   bold: "Manrope_700Bold",
   extrabold: "Manrope_800ExtraBold",
 };
+
+// Compatibilidade com componentes do template Expo que ainda não foram removidos.
+export const Colors = {
+  light: {
+    text: colors.ink,
+    textSecondary: colors.muted,
+    background: colors.bg,
+    backgroundElement: colors.inputBg,
+    backgroundSelected: colors.blush,
+  },
+  dark: {
+    text: colors.white,
+    textSecondary: colors.roseLabel,
+    background: colors.dark,
+    backgroundElement: "#3B2E2D",
+    backgroundSelected: "#54343A",
+  },
+} as const;
+
+export type ThemeColor = keyof typeof Colors.light;
+export const Fonts = { mono: "monospace" };
+export const Spacing = { half: 2, one: 4, two: 8, three: 12, four: 16, five: 20 };
+export const MaxContentWidth = 600;

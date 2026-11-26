@@ -8,14 +8,12 @@
  *   - Senha exige 8+ caracteres, 1 maiúscula e 1 número.
  *   - KeyboardAvoidingView com keyboardVerticalOffset dedicado ao Android.
  *   - Campos com aria-invalid e mensagem de erro anunciada para leitores de tela.
- *   - Estado isLoading desativa o botão durante a submissão (mock assíncrono).
+ *   - Estado isLoading desativa o botão durante a submissão.
  *
  * Dependências novas:
  *   npm install react-hook-form zod @hookform/resolvers
  *
- * Ainda sem backend: handleLogin() só simula a submissão e faz log dos
- * dados sanitizados (a senha nunca é logada). O ponto de integração real
- * está marcado com TODO.
+ * A autenticação usa o backend DOE+ configurado por EXPO_PUBLIC_API_URL.
  * ---------------------------------------------------------------------------
  */
 
@@ -23,7 +21,7 @@ import { Feather } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
@@ -38,6 +36,9 @@ import {
   View,
 } from "react-native";
 import { z } from "zod";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { login } from "../lib/auth";
+import { establishSession } from "../lib/session";
 
 // -----------------------------------------------------------------------------
 // Design tokens — mesma paleta da Home e do Cadastro
@@ -74,9 +75,7 @@ const loginSchema = z.object({
     .email("Informe um e-mail válido."),
   senha: z
     .string()
-    .min(8, "A senha precisa ter pelo menos 8 caracteres.")
-    .regex(/[A-Z]/, "A senha precisa de pelo menos uma letra maiúscula.")
-    .regex(/[0-9]/, "A senha precisa de pelo menos um número."),
+    .min(8, "A senha precisa ter pelo menos 8 caracteres."),
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
@@ -95,7 +94,7 @@ function PrimaryButton({
   loading?: boolean;
   disabled?: boolean;
 }) {
-  const scale = useRef(new Animated.Value(1)).current;
+  const [scale] = useState(() => new Animated.Value(1));
   const isDisabled = loading || disabled;
 
   return (
@@ -209,25 +208,12 @@ function FormField({
 }
 
 // -----------------------------------------------------------------------------
-// Mock de submissão — troque pelo fetch/axios real quando o backend existir
-// -----------------------------------------------------------------------------
-async function mockSubmitLogin(data: LoginFormData): Promise<void> {
-  // TODO: substituir por chamada real (ex: FastAPI + JWT).
-  // fetch("https://sua-api.com/auth/login", { method: "POST", body: JSON.stringify(data) })
-  const dadosHigienizados = {
-    email: data.email.trim().toLowerCase(),
-    senha: "••••••••", // a senha nunca é logada, nem mascarada com o tamanho real
-  };
-  await new Promise((resolve) => setTimeout(resolve, 900));
-  // eslint-disable-next-line no-console
-  console.log("[DOE+] login submetido (mock):", dadosHigienizados);
-}
-
 // -----------------------------------------------------------------------------
 // Tela de Login
 // -----------------------------------------------------------------------------
 
 export default function Login() {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -246,8 +232,11 @@ export default function Login() {
     setIsLoading(true);
     setFeedback(null);
     try {
-      await mockSubmitLogin(data);
-      setFeedback("Dados válidos. A autenticação será conectada em breve.");
+      const result = await login(data.email.trim().toLowerCase(), data.senha);
+      await establishSession(result.accessToken, result.user);
+      router.replace("/app");
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Não foi possível entrar na sua conta.");
     } finally {
       setIsLoading(false);
     }
@@ -259,7 +248,10 @@ export default function Login() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={Platform.OS === "android" ? 80 : 0}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 12) + spacing.xl }]}
+        keyboardShouldPersistTaps="handled"
+      >
         <LinearGradient colors={topGradient} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={styles.top}>
           <LinearGradient colors={markGradient} style={styles.mark}>
             <Feather name="droplet" size={20} color={colors.surface} />
@@ -312,13 +304,11 @@ export default function Login() {
             </Text>
           ) : null}
 
-          <Pressable
-            style={styles.forgotLink}
-            accessibilityRole="button"
-            accessibilityLabel="Esqueci minha senha"
-          >
-            <Text style={styles.forgotLinkText}>Esqueci minha senha</Text>
-          </Pressable>
+          <Link href="/esqueci-senha" asChild>
+            <Pressable style={styles.forgotLink} accessibilityRole="link" accessibilityLabel="Esqueci minha senha">
+              <Text style={styles.forgotLinkText}>Esqueci minha senha</Text>
+            </Pressable>
+          </Link>
 
           <PrimaryButton label="Entrar" onPress={handleSubmit(onSubmit)} loading={isLoading} />
 

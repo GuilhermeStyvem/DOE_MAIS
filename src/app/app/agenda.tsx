@@ -1,117 +1,87 @@
 import { Feather } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import type { ComponentProps } from "react";
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { palette } from "../../constants/palette";
 import { fonts } from "../../constants/theme";
 import {
   buildMonthGrid,
   formatLongDate,
-  getAvailableSlots,
   isBookableDay,
   isSameDay,
   MONTHS,
   startOfDay,
-  Unit,
-  UNITS,
   WEEKDAYS,
 } from "../../lib/donation";
-
-type IconName = ComponentProps<typeof Feather>["name"];
-
-interface Booking {
-  unit: Unit;
-  date: Date;
-  time: string;
-}
+import { getUnits, Unit } from "../../lib/units";
+import { getDonationPlan, saveDonationPlan } from "../../lib/local-data";
+import { getSession } from "../../lib/session";
 
 const MAX_MONTH_OFFSET = 2; // acompanha a janela de 60 dias
 
 export default function Agenda() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const params = useLocalSearchParams<{ unit?: string }>();
 
-  const [unitId, setUnitId] = useState<string | null>(
-    UNITS.find((u) => u.id === params.unit)?.id ?? null,
-  );
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [unitId, setUnitId] = useState<string | null>(params.unit ?? null);
+  const [loadError, setLoadError] = useState(false);
   const [monthOffset, setMonthOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [booking, setBooking] = useState<Booking | null>(null);
+  const email = getSession()?.email ?? "";
+
+  useEffect(() => {
+    getUnits().then(setUnits).catch(() => setLoadError(true));
+    if (email) {
+      getDonationPlan(email).then((plan) => {
+        if (!params.unit && plan.unitId) setUnitId(plan.unitId);
+        if (plan.selectedDate) setSelectedDate(new Date(plan.selectedDate));
+      });
+    }
+  }, [email, params.unit]);
 
   const today = startOfDay();
   const viewDate = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
   const cells = buildMonthGrid(viewDate.getFullYear(), viewDate.getMonth());
-  const unit = UNITS.find((u) => u.id === unitId) ?? null;
-  const slots = selectedDate && unit ? getAvailableSlots(selectedDate, unit.id) : [];
-  const canConfirm = !!unit && !!selectedDate && !!selectedTime;
+  const unit = units.find((u) => u.id === unitId) ?? null;
+  const canConfirm = Boolean(unit?.phone && selectedDate);
 
   function pickUnit(id: string) {
     setUnitId(id);
-    setSelectedTime(null);
+    if (email) void saveDonationPlan(email, { unitId: id, selectedDate: selectedDate?.toISOString() ?? null });
   }
 
   function pickDate(date: Date) {
     setSelectedDate(date);
-    setSelectedTime(null);
+    if (email) void saveDonationPlan(email, { unitId, selectedDate: date.toISOString() });
   }
 
-  function confirm() {
-    if (!unit || !selectedDate || !selectedTime) return;
-    setBooking({ unit, date: selectedDate, time: selectedTime });
-  }
-
-  function reset() {
-    setBooking(null);
-    setSelectedDate(null);
-    setSelectedTime(null);
-  }
-
-  // Tela de sucesso (feedback verde)
-  if (booking) {
-    return (
-      <View style={[styles.page, styles.successPage, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}>
-        <View style={styles.successIcon}>
-          <Feather name="check" size={38} color="#FFFFFF" />
-        </View>
-        <Text style={styles.successTitle}>Doação agendada</Text>
-        <Text style={styles.successText}>
-          Leve um documento com foto e chegue 10 minutos antes do horário.
-        </Text>
-
-        <View style={styles.summary}>
-          <SummaryRow icon="map-pin" text={booking.unit.name} />
-          <SummaryRow icon="calendar" text={formatLongDate(booking.date)} />
-          <SummaryRow icon="clock" text={booking.time} />
-        </View>
-
-        <View style={{ flex: 1 }} />
-
-        <Pressable style={styles.primaryButton} onPress={() => router.replace("/app")} accessibilityRole="button">
-          <Text style={styles.primaryButtonText}>Voltar ao início</Text>
-        </Pressable>
-        <Pressable onPress={reset} style={styles.ghostButton} accessibilityRole="button">
-          <Text style={styles.ghostButtonText}>Agendar outra doação</Text>
-        </Pressable>
-      </View>
-    );
+  async function confirmByPhone() {
+    if (!unit?.phone || !selectedDate) return;
+    const phone = unit.phone.replace(/\D/g, "");
+    try {
+      await Linking.openURL(`tel:${phone}`);
+    } catch {
+      Alert.alert("Não foi possível ligar", "Use o telefone exibido na tela de Unidades para confirmar sua data.");
+    }
   }
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Text style={styles.h1}>Agendar doação</Text>
-        <Text style={styles.lead}>Escolha a unidade, o dia e o horário.</Text>
+        <Text style={styles.h1}>Planejar doação</Text>
+        <Text style={styles.lead}>Escolha uma unidade e um dia de preferência. Confirme a disponibilidade diretamente com o serviço.</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+        showsVerticalScrollIndicator={false}
+      >
         {/* 1. unidade */}
         <Step number={1} title="Unidade" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.unitRow}>
-          {UNITS.map((u) => {
+          {units.map((u) => {
             const active = u.id === unitId;
             return (
               <Pressable
@@ -129,8 +99,10 @@ export default function Agenda() {
           })}
         </ScrollView>
 
-        {/* 2. calendário */}
-        <Step number={2} title="Dia" />
+        {loadError ? <Text style={styles.emptyText}>Não foi possível carregar as unidades. Volte à aba Unidades e tente atualizar.</Text> : null}
+
+        {/* 2. calendário para planejar uma data */}
+        <Step number={2} title="Dia de preferência" />
         <View style={styles.calendar}>
           <View style={styles.monthBar}>
             <Pressable
@@ -198,41 +170,18 @@ export default function Agenda() {
               );
             })}
           </View>
-          <Text style={styles.calendarHint}>Atendemos de segunda a sábado, em até 60 dias.</Text>
+          <Text style={styles.calendarHint}>Escolha uma data nos próximos 60 dias. Este app ainda não consulta vagas nem confirma reservas.</Text>
         </View>
 
-        {/* 3. horário */}
-        <Step number={3} title="Horário" />
-        {!selectedDate || !unit ? (
-          <View style={styles.emptyBox}>
-            <Feather name="info" size={16} color={palette.muted} />
-            <Text style={styles.emptyText}>
-              {!unit ? "Escolha uma unidade para ver os horários." : "Escolha um dia para ver os horários livres."}
-            </Text>
-          </View>
-        ) : slots.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Feather name="slash" size={16} color={palette.muted} />
-            <Text style={styles.emptyText}>Sem horários livres neste dia. Tente outra data.</Text>
-          </View>
-        ) : (
-          <View style={styles.slotsGrid}>
-            {slots.map((time) => {
-              const active = time === selectedTime;
-              return (
-                <Pressable
-                  key={time}
-                  onPress={() => setSelectedTime(time)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  style={[styles.slot, active && styles.slotActive]}
-                >
-                  <Text style={[styles.slotText, active && styles.slotTextActive]}>{time}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
+        <Step number={3} title="Confirmar com a unidade" />
+        <View style={styles.emptyBox}>
+          <Feather name="phone" size={16} color={palette.muted} />
+          <Text style={styles.emptyText}>
+            {unit?.phone
+              ? `Ligue para ${unit.name} para confirmar atendimento, horário e sua data de preferência.`
+              : "Selecione um serviço com telefone cadastrado para confirmar sua visita."}
+          </Text>
+        </View>
 
         <View style={{ height: 24 }} />
       </ScrollView>
@@ -240,17 +189,17 @@ export default function Agenda() {
       {/* rodapé */}
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         <Text style={styles.footerSummary} numberOfLines={1}>
-          {canConfirm && selectedDate
-            ? `${selectedDate.getDate()} de ${MONTHS[selectedDate.getMonth()]} · ${selectedTime}`
-            : "Complete as etapas para confirmar"}
+          {canConfirm && selectedDate && unit
+            ? `${formatLongDate(selectedDate)} · ${unit.name}`
+            : "Escolha uma unidade e uma data"}
         </Text>
         <Pressable
-          onPress={confirm}
+          onPress={() => void confirmByPhone()}
           disabled={!canConfirm}
           accessibilityRole="button"
           style={[styles.primaryButton, !canConfirm && styles.primaryButtonDisabled]}
         >
-          <Text style={styles.primaryButtonText}>Confirmar agendamento</Text>
+          <Text style={styles.primaryButtonText}>Ligar para confirmar</Text>
         </Pressable>
       </View>
     </View>
@@ -264,17 +213,6 @@ function Step({ number, title }: { number: number; title: string }) {
         <Text style={styles.stepBadgeText}>{number}</Text>
       </View>
       <Text style={styles.stepTitle}>{title}</Text>
-    </View>
-  );
-}
-
-function SummaryRow({ icon, text }: { icon: IconName; text: string }) {
-  return (
-    <View style={styles.summaryRow}>
-      <View style={styles.summaryIcon}>
-        <Feather name={icon} size={16} color={palette.success} />
-      </View>
-      <Text style={styles.summaryText}>{text}</Text>
     </View>
   );
 }

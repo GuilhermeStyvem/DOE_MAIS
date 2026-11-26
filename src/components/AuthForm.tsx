@@ -1,6 +1,11 @@
+import { Feather } from "@expo/vector-icons";
 import { Link, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import * as ImagePicker from "expo-image-picker";
+import { useEffect, useRef, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,13 +19,44 @@ import Brand from "./Brand";
 import { colors, fonts } from "../constants/theme";
 import { login, register } from "../lib/auth";
 import { BLOOD_TYPES } from "../lib/blood";
-import { setSession } from "../lib/session";
+import { establishSession } from "../lib/session";
 import { validateLogin, validateRegister } from "../lib/validation";
 
 type Props = { mode: "login" | "register" };
 
+async function preparePhoto(asset: ImagePicker.ImagePickerAsset) {
+  const image = ImageManipulator.manipulate(asset.uri);
+  if (asset.width > 0 && asset.height > 0) {
+    const side = Math.min(asset.width, asset.height);
+    image.crop({
+      originX: Math.round((asset.width - side) / 2),
+      originY: Math.round((asset.height - side) / 2),
+      width: side,
+      height: side,
+    });
+    image.resize({ width: 512, height: 512 });
+  } else {
+    image.resize({ width: 512 });
+  }
+
+  const rendered = await image.renderAsync();
+  const compressed = await rendered.saveAsync({
+    format: SaveFormat.JPEG,
+    compress: 0.55,
+    base64: true,
+  });
+  if (!compressed.base64) {
+    throw new Error("A foto não pôde ser processada.");
+  }
+  return {
+    uri: compressed.uri,
+    data: `data:image/jpeg;base64,${compressed.base64}`,
+  };
+}
+
 // Versão mobile do AuthPage (no web, o painel .auth-story só aparece em telas largas).
 export default function AuthForm({ mode }: Props) {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const isRegister = mode === "register";
 
@@ -28,10 +64,98 @@ export default function AuthForm({ mode }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [bloodType, setBloodType] = useState("");
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoData, setPhotoData] = useState<string | null>(null);
+  const [photoLoading, setPhotoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const photoBusy = useRef(false);
   const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
+
+  async function applyPhotoAsset(asset: ImagePicker.ImagePickerAsset) {
+    const processed = await preparePhoto(asset);
+    setPhotoUri(processed.uri);
+    setPhotoData(processed.data);
+  }
+
+  async function choosePhoto() {
+    if (photoBusy.current) return;
+    photoBusy.current = true;
+    setPhotoLoading(true);
+    setError(null);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: false,
+        quality: 0.7,
+      });
+      if (result.canceled) return;
+      await applyPhotoAsset(result.assets[0]);
+    } catch {
+      setError("Não foi possível preparar essa foto. Tente outra imagem.");
+    } finally {
+      photoBusy.current = false;
+      setPhotoLoading(false);
+    }
+  }
+
+  async function takePhoto() {
+    if (photoBusy.current) return;
+    photoBusy.current = true;
+    setPhotoLoading(true);
+    setError(null);
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setError("Permita o acesso à câmera para tirar uma foto.");
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        allowsEditing: false,
+        quality: 0.7,
+      });
+      if (result.canceled) return;
+      await applyPhotoAsset(result.assets[0]);
+    } catch {
+      setError("Não foi possível preparar a foto. Você ainda pode escolher uma imagem da galeria.");
+    } finally {
+      photoBusy.current = false;
+      setPhotoLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    void ImagePicker.getPendingResultAsync()
+      .then(async (pending) => {
+        if (!mounted || !pending) return;
+        if ("code" in pending) {
+          setError(pending.message || "A captura da foto não foi concluída.");
+          return;
+        }
+        if (pending.canceled || !pending.assets?.[0]) return;
+
+        photoBusy.current = true;
+        setPhotoLoading(true);
+        try {
+          await applyPhotoAsset(pending.assets[0]);
+        } catch {
+          if (mounted) setError("Não foi possível preparar a foto recuperada. Tente novamente.");
+        } finally {
+          photoBusy.current = false;
+          if (mounted) setPhotoLoading(false);
+        }
+      })
+      .catch(() => {
+        if (mounted) setError("Não foi possível recuperar a foto. Tente tirá-la novamente.");
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   async function submit() {
     if (loading) return;
@@ -50,13 +174,19 @@ export default function AuthForm({ mode }: Props) {
     setLoading(true);
     try {
       if (isRegister) {
-        await register({ name: cleanName, email: cleanEmail, password, bloodType });
-        setSession({ name: cleanName, email: cleanEmail, bloodType });
+        const result = await register({
+          name: cleanName,
+          email: cleanEmail,
+          password,
+          bloodType,
+          ...(photoData ? { profilePhoto: photoData } : {}),
+        });
+        await establishSession(result.accessToken, result.user);
       } else {
-        await login(cleanEmail, password);
-        setSession({ email: cleanEmail });
+        const result = await login(cleanEmail, password);
+        await establishSession(result.accessToken, result.user);
       }
-      router.replace("/app"); // mesmo destino do redirect('/app') da versão web
+      router.replace("/app");
     } catch (e) {
       setError(
         e instanceof Error && e.message
@@ -73,7 +203,7 @@ export default function AuthForm({ mode }: Props) {
   return (
     <KeyboardAvoidingView style={styles.shell} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView
-        contentContainerStyle={styles.screen}
+        contentContainerStyle={[styles.screen, { paddingBottom: Math.max(insets.bottom, 12) + 25 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -91,20 +221,76 @@ export default function AuthForm({ mode }: Props) {
 
         <View style={styles.form}>
           {isRegister && (
-            <Field label="Nome completo">
-              <TextInput
-                style={styles.input}
-                value={name}
-                onChangeText={setName}
-                autoCapitalize="words"
-                autoComplete="name"
-                textContentType="name"
-                maxLength={80}
-                returnKeyType="next"
-                onSubmitEditing={() => emailRef.current?.focus()}
-                placeholderTextColor={colors.faintest}
-              />
-            </Field>
+            <>
+              <View style={styles.photoSection}>
+                <Pressable
+                  style={styles.photoButton}
+                  onPress={() => void choosePhoto()}
+                  disabled={photoLoading}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: photoLoading }}
+                  accessibilityLabel={photoUri ? "Alterar foto do perfil" : "Adicionar foto do perfil"}
+                >
+                  {photoUri ? (
+                    <Image source={{ uri: photoUri }} style={styles.photoImage} />
+                  ) : (
+                    <Feather name="user" size={28} color={colors.crimson} />
+                  )}
+                  <View style={styles.photoCamera}>
+                    <Feather name="camera" size={13} color={colors.white} />
+                  </View>
+                </Pressable>
+                <Text style={styles.photoHint}>
+                  {photoLoading ? "Preparando foto…" : photoUri ? "Foto selecionada" : "Adicionar foto (opcional)"}
+                </Text>
+                <View style={styles.photoActions}>
+                  <Pressable
+                    onPress={() => void choosePhoto()}
+                    style={[styles.photoAction, photoLoading && styles.photoActionDisabled]}
+                    disabled={photoLoading}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: photoLoading }}
+                  >
+                    <Feather name="image" size={14} color={colors.crimson} />
+                    <Text style={styles.photoActionText}>Galeria</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void takePhoto()}
+                    style={[styles.photoAction, photoLoading && styles.photoActionDisabled]}
+                    disabled={photoLoading}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: photoLoading }}
+                  >
+                    <Feather name="camera" size={14} color={colors.crimson} />
+                    <Text style={styles.photoActionText}>Tirar foto</Text>
+                  </Pressable>
+                </View>
+                {photoUri && (
+                  <Pressable
+                    onPress={() => { setPhotoUri(null); setPhotoData(null); }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remover foto selecionada"
+                    hitSlop={8}
+                  >
+                    <Text style={styles.photoRemove}>Remover</Text>
+                  </Pressable>
+                )}
+              </View>
+              <Field label="Nome completo">
+                <TextInput
+                  style={styles.input}
+                  value={name}
+                  onChangeText={setName}
+                  autoCapitalize="words"
+                  autoComplete="name"
+                  textContentType="name"
+                  maxLength={80}
+                  returnKeyType="next"
+                  onSubmitEditing={() => emailRef.current?.focus()}
+                  placeholderTextColor={colors.faintest}
+                />
+              </Field>
+            </>
           )}
 
           <Field label="E-mail">
@@ -230,6 +416,37 @@ const styles = StyleSheet.create({
   introText: { marginTop: 12, marginBottom: 26, color: "#7E6D69", fontFamily: fonts.regular, fontSize: 13, lineHeight: 21 },
 
   form: { gap: 14 },
+  photoSection: { alignItems: "center", gap: 7, marginBottom: 2 },
+  photoButton: {
+    width: 82,
+    height: 82,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 41,
+    backgroundColor: colors.inputBg,
+    borderWidth: 1,
+    borderColor: colors.lineInput,
+  },
+  photoImage: { width: 80, height: 80, borderRadius: 40 },
+  photoCamera: {
+    position: "absolute",
+    right: -1,
+    bottom: -1,
+    width: 27,
+    height: 27,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.crimson,
+    borderWidth: 2,
+    borderColor: colors.bg,
+  },
+  photoHint: { color: colors.label, fontFamily: fonts.bold, fontSize: 12 },
+  photoActions: { flexDirection: "row", gap: 10, marginTop: 2 },
+  photoActionDisabled: { opacity: 0.55 },
+  photoAction: { minHeight: 36, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.lineInput },
+  photoActionText: { color: colors.crimson, fontFamily: fonts.bold, fontSize: 11 },
+  photoRemove: { color: colors.crimson, fontFamily: fonts.bold, fontSize: 11 },
   label: { color: colors.label, fontFamily: fonts.extrabold, fontSize: 11 },
   input: {
     marginTop: 6,

@@ -1,21 +1,65 @@
-// ⚠️ MOCK: o app ainda não está ligado a um backend.
-// Troque o corpo destas funções por chamadas à sua API (POST de login/cadastro que devolva
-// um JWT) e guarde o token com expo-secure-store. Para mostrar erro na tela, lance um Error
-// com a mensagem que o usuário deve ler. Mensagens usadas na versão web:
-//   cadastro com e-mail repetido: "Este e-mail já possui uma conta. Tente entrar."
-//   login inválido:               "E-mail ou senha incorretos."
+import * as Crypto from "expo-crypto";
+import { LOCAL_KEYS, readLocal, writeLocal } from "./local-storage";
+import type { SessionUser } from "./session";
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export async function login(_email: string, _password: string): Promise<void> {
-  await wait(600);
+export interface AuthResult {
+  accessToken: string;
+  user: SessionUser;
 }
 
-export async function register(_data: {
+interface LocalAccount {
+  user: SessionUser;
+  salt: string;
+  passwordHash: string;
+}
+
+async function hashPassword(password: string, salt: string) {
+  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${salt}:${password}`);
+}
+
+export async function login(email: string, password: string): Promise<AuthResult> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const accounts = await readLocal<LocalAccount[]>(LOCAL_KEYS.accounts, []);
+  const account = accounts.find((item) => item.user.email === normalizedEmail);
+  if (!account || (await hashPassword(password, account.salt)) !== account.passwordHash) {
+    throw new Error("E-mail ou senha incorretos.");
+  }
+  return { accessToken: Crypto.randomUUID(), user: account.user };
+}
+
+export async function register(data: {
   name: string;
   email: string;
   password: string;
   bloodType: string;
-}): Promise<void> {
-  await wait(600);
+  profilePhoto?: string;
+}): Promise<AuthResult> {
+  const email = data.email.trim().toLowerCase();
+  const accounts = await readLocal<LocalAccount[]>(LOCAL_KEYS.accounts, []);
+  if (accounts.some((item) => item.user.email === email)) {
+    throw new Error("Já existe uma conta local com esse e-mail. Entre com sua senha.");
+  }
+
+  const salt = Crypto.randomUUID();
+  const user: SessionUser = {
+    name: data.name.trim(),
+    email,
+    bloodType: data.bloodType,
+    ...(data.profilePhoto ? { profilePhotoUrl: data.profilePhoto } : {}),
+  };
+  accounts.push({ user, salt, passwordHash: await hashPassword(data.password, salt) });
+  await writeLocal(LOCAL_KEYS.accounts, accounts);
+  return { accessToken: Crypto.randomUUID(), user };
+}
+
+export async function requestPasswordReset(email: string, newPassword: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const accounts = await readLocal<LocalAccount[]>(LOCAL_KEYS.accounts, []);
+  const account = accounts.find((item) => item.user.email === normalizedEmail);
+  if (account) {
+    account.salt = Crypto.randomUUID();
+    account.passwordHash = await hashPassword(newPassword, account.salt);
+    await writeLocal(LOCAL_KEYS.accounts, accounts);
+  }
+  return { message: "Se a conta estiver salva neste aparelho, a senha foi atualizada localmente." };
 }

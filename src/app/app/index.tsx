@@ -2,10 +2,12 @@ import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Brand from "../../components/Brand";
 import { colors, fonts } from "../../constants/theme";
 import { firstName, getSession } from "../../lib/session";
+import { getUnits, Unit } from "../../lib/units";
 
 const HERO_PHOTO =
   "https://images.unsplash.com/photo-1615461066159-fea0960485d5?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=82&w=900";
@@ -15,12 +17,20 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const user = getSession();
   const name = firstName(user);
-  const bloodType = user?.bloodType ?? "A+";
+  const bloodType = user?.bloodType;
+  const [featuredUnit, setFeaturedUnit] = useState<Unit | null>(null);
+
+  useEffect(() => {
+    getUnits().then((units) => setFeaturedUnit(units[0] ?? null)).catch(() => setFeaturedUnit(null));
+  }, []);
 
   return (
     <ScrollView
       style={styles.page}
-      contentContainerStyle={{ paddingTop: Math.max(insets.top, Platform.OS === "android" ? 28 : 0), paddingBottom: 32 }}
+      contentContainerStyle={{
+        paddingTop: Math.max(insets.top, Platform.OS === "android" ? 28 : 0),
+        paddingBottom: Math.max(insets.bottom, 16) + 24,
+      }}
       showsVerticalScrollIndicator={false}
     >
       {/* topbar */}
@@ -38,11 +48,11 @@ export default function Home() {
         <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>SUA REDE DE VIDA</Text>
           <Text style={styles.h1}>Olá, {name}.</Text>
-          <Text style={styles.introCopy}>Hoje, você pode mudar a história de alguém.</Text>
+          <Text style={styles.introCopy}>Encontre informações para planejar sua próxima doação.</Text>
         </View>
         <View style={styles.streak}>
-          <Text style={styles.streakNumber}>3</Text>
-          <Text style={styles.streakLabel}>doações</Text>
+          <Text style={styles.streakNumber}>{bloodType ?? "—"}</Text>
+          <Text style={styles.streakLabel}>tipo sanguíneo</Text>
         </View>
       </View>
 
@@ -70,33 +80,33 @@ export default function Home() {
             <View style={styles.liveDotRing}>
               <View style={styles.liveDot} />
             </View>
-            <Text style={styles.liveText}>CHAMADO URGENTE</Text>
+            <Text style={styles.liveText}>SEU PRÓXIMO PASSO</Text>
           </View>
 
-          <Text style={styles.heroTitle}>Seu tipo sanguíneo está fazendo falta.</Text>
-          <Text style={styles.heroText}>O Hemocentro Central precisa de doadores {bloodType} ainda esta semana.</Text>
+          <Text style={styles.heroTitle}>Encontre um serviço de hemoterapia.</Text>
+          <Text style={styles.heroText}>Consulte os dados do CNES e confirme atendimento e horários diretamente com a unidade.</Text>
 
-          <Link href="/app/agenda" asChild>
+          <Link href="/app/unidades" asChild>
             <Pressable style={styles.primaryAction} accessibilityRole="link">
-              <Text style={styles.primaryActionText}>Quero doar</Text>
+              <Text style={styles.primaryActionText}>Ver unidades</Text>
               <Feather name="arrow-right" size={16} color="#8F1029" />
             </Pressable>
           </Link>
         </View>
 
-        <Text style={styles.heroBlood}>{bloodType}</Text>
+        <Text style={styles.heroBlood}>{bloodType ?? "DOE+"}</Text>
       </View>
 
       {/* próximo passo */}
       <View style={styles.nextStep}>
         <View style={styles.sectionHeading}>
           <View>
-            <Text style={[styles.eyebrow, { marginBottom: 3 }]}>SEU PRÓXIMO PASSO</Text>
-            <Text style={styles.h2}>Doe perto de você</Text>
+            <Text style={[styles.eyebrow, { marginBottom: 3 }]}>SERVIÇOS NO DISTRITO FEDERAL</Text>
+            <Text style={styles.h2}>Encontre uma unidade</Text>
           </View>
           <Link href="/app/unidades" asChild>
             <Pressable accessibilityRole="link">
-              <Text style={styles.textButton}>Ver mapa</Text>
+              <Text style={styles.textButton}>Ver lista</Text>
             </Pressable>
           </Link>
         </View>
@@ -107,11 +117,11 @@ export default function Home() {
               <Feather name="map-pin" size={19} color="#A51530" />
             </View>
             <View style={styles.locationCopy}>
-              <Text style={styles.locationTitle}>Hemocentro Central</Text>
-              <Text style={styles.locationSub}>1,8 km · Av. Brasil, 1200</Text>
+              <Text style={styles.locationTitle}>{featuredUnit?.name ?? "Serviços no Distrito Federal"}</Text>
+              <Text style={styles.locationSub} numberOfLines={1}>{featuredUnit?.address ?? "Endereços cadastrados no CNES"}</Text>
               <View style={styles.openRow}>
-                <Feather name="clock" size={12} color="#3F7A58" />
-                <Text style={styles.openText}>Hoje, até 17h</Text>
+                <Feather name="info" size={12} color="#3F7A58" />
+                <Text style={styles.openText}>Confirme o atendimento por telefone</Text>
               </View>
             </View>
             <View style={styles.roundArrow}>

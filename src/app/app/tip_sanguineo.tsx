@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // -----------------------------------------------------------------------------
 // Base de Dados de Compatibilidade Sanguínea
@@ -74,6 +75,7 @@ const COMPATIBILITY_DATA: Record<BloodTypeKey, BloodInfo> = {
 // -----------------------------------------------------------------------------
 export default function TiposSanguineos() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [selectedType, setSelectedType] = useState<BloodTypeKey>("O+");
 
   const currentData = COMPATIBILITY_DATA[selectedType];
@@ -82,7 +84,7 @@ export default function TiposSanguineos() {
     <View style={styles.container}>
       {/* Cabeçalho */}
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
+        <Pressable onPress={() => router.navigate("/app")} style={styles.backButton}>
           <Feather name="arrow-left" size={22} color="#7A0F16" />
           <Text style={styles.backText}>Voltar</Text>
         </Pressable>
@@ -90,7 +92,7 @@ export default function TiposSanguineos() {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Seção 1: Seleção do Tipo Sanguíneo */}

@@ -1,7 +1,7 @@
-// Sessão em memória (provisória): guarda quem entrou até o app ser fechado.
-// Quando o backend existir, troque por token + dados do usuário vindos da API
-// (e persista com expo-secure-store).
-export type SessionUser = { name?: string; email: string; bloodType?: string };
+import { LOCAL_KEYS, readLocal, removeLocal, writeLocal } from "./local-storage";
+import { clearAccessToken, getAccessToken, saveAccessToken } from "./token-storage";
+
+export type SessionUser = { name?: string; email: string; bloodType?: string; profilePhotoUrl?: string };
 
 let current: SessionUser | null = null;
 
@@ -15,6 +15,29 @@ export function getSession() {
 
 export function clearSession() {
   current = null;
+}
+
+export async function establishSession(token: string, user: SessionUser) {
+  await saveAccessToken(token);
+  setSession(user);
+  await writeLocal(LOCAL_KEYS.sessionUser, user);
+}
+
+export async function restoreSession() {
+  const token = await getAccessToken();
+  if (!token) return null;
+  const user = await readLocal<SessionUser | null>(LOCAL_KEYS.sessionUser, null);
+  if (!user) {
+    await signOut();
+    return null;
+  }
+  setSession(user);
+  return user;
+}
+
+export async function signOut() {
+  clearSession();
+  await Promise.all([clearAccessToken(), removeLocal(LOCAL_KEYS.sessionUser)]);
 }
 
 /** Primeiro nome para saudação; sem nome, usa o começo do e-mail. */

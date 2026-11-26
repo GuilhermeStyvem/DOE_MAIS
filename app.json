@@ -17,7 +17,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.jesussilvarjs.DOE_MAIS"
     },
     "web": {
       "output": "static",
@@ -34,7 +35,22 @@
         }
       ],
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permita que o DOE+ acesse uma foto para adicionar ao seu perfil.",
+          "cameraPermission": "Permita que o DOE+ use a câmera para tirar uma foto de perfil.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Permita que o DOE+ use sua localização para ordenar os serviços de hemoterapia por proximidade."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

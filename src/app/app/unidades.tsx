@@ -1,33 +1,81 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import * as Location from "expo-location";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { palette } from "../../constants/palette";
 import { fonts } from "../../constants/theme";
-import { Unit, UNITS } from "../../lib/donation";
+import { sortUnitsByDistance } from "../../lib/geo";
+import { getUnits, Unit } from "../../lib/units";
 
 type SortMode = "distance" | "name";
 
 export default function Unidades() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [sort, setSort] = useState<SortMode>("distance");
+  const [sort, setSort] = useState<SortMode>("name");
+  const [unitRecords, setUnitRecords] = useState<Unit[]>([]);
+  const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadUnits = useCallback(async (forceRefresh = false) => {
+    setLoading(true);
+    setError(null);
+    try {
+      setUnitRecords(await getUnits(forceRefresh));
+    } catch {
+      setError("Não foi possível carregar os serviços do CNES. Tente novamente.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Loading starts from an external request and updates these screen states when it resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadUnits();
+  }, [loadUnits]);
+
+  async function sortByNearest() {
+    setSort("distance");
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") {
+        Alert.alert("Localização desativada", "Permita o acesso à localização para ordenar os serviços por proximidade.");
+        return;
+      }
+      const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      setLocation({ latitude: current.coords.latitude, longitude: current.coords.longitude });
+    } catch {
+      Alert.alert("Localização indisponível", "Não foi possível obter sua localização. Você ainda pode ver a lista em ordem alfabética.");
+      setSort("name");
+    }
+  }
 
   const units = useMemo(
-    () =>
-      [...UNITS].sort((a, b) =>
-        sort === "distance" ? a.distanceKm - b.distanceKm : a.name.localeCompare(b.name, "pt-BR"),
-      ),
-    [sort],
+    () => {
+      const ordered = location && sort === "distance" ? sortUnitsByDistance(unitRecords, location) : [...unitRecords];
+      if (sort === "name" || !location) return ordered.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      return ordered;
+    },
+    [location, sort, unitRecords],
   );
 
   function openRoute(unit: Unit) {
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${unit.latitude},${unit.longitude}`;
+    const destination = unit.latitude !== null && unit.longitude !== null
+      ? `destination=${unit.latitude},${unit.longitude}`
+      : `destination=${encodeURIComponent(unit.address)}`;
+    const url = `https://www.google.com/maps/dir/?api=1&${destination}`;
     Linking.openURL(url).catch(() => Alert.alert("Não foi possível abrir o mapa."));
   }
 
   function callUnit(unit: Unit) {
+    if (!unit.phone) {
+      Alert.alert("Telefone indisponível", "O CNES não informa um telefone para este serviço.");
+      return;
+    }
     Linking.openURL(`tel:${unit.phone.replace(/\D/g, "")}`).catch(() =>
       Alert.alert("Não foi possível fazer a ligação."),
     );
@@ -41,18 +89,32 @@ export default function Unidades() {
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.h1}>Unidades</Text>
-        <Text style={styles.lead}>Hemocentros e postos parceiros para sua doação.</Text>
+        <Text style={styles.lead}>Serviços de hemoterapia do CNES no Distrito Federal. Cadastro pode estar desatualizado; ligue antes. Distância aproximada em linha reta.</Text>
 
         <View style={styles.sortRow}>
-          <SortChip label="Mais perto" active={sort === "distance"} onPress={() => setSort("distance")} />
+          <SortChip label="Mais perto" active={sort === "distance"} onPress={() => void sortByNearest()} />
           <SortChip label="A–Z" active={sort === "name"} onPress={() => setSort("name")} />
+          <Pressable onPress={() => void loadUnits(true)} accessibilityRole="button" accessibilityLabel="Atualizar serviços">
+            <Feather name="refresh-cw" size={16} color={palette.redDeep} />
+          </Pressable>
         </View>
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void loadUnits(true)} tintColor={palette.red} />}
       >
+        {loading && unitRecords.length === 0 ? <ActivityIndicator color={palette.red} /> : null}
+        {error ? (
+          <Pressable onPress={() => void loadUnits(true)} accessibilityRole="button" style={styles.emptyState}>
+            <Text style={styles.emptyText}>{error}</Text>
+            <Text style={styles.retryText}>Toque para tentar novamente</Text>
+          </Pressable>
+        ) : null}
+        {!loading && !error && unitRecords.length === 0 ? (
+          <View style={styles.emptyState}><Text style={styles.emptyText}>Nenhum serviço ativo encontrado para esta região.</Text></View>
+        ) : null}
         {units.map((unit) => (
           <View key={unit.id} style={styles.card}>
             <View style={styles.cardTop}>
@@ -65,7 +127,7 @@ export default function Unidades() {
               </View>
               <View style={styles.distancePill}>
                 <Text style={styles.distanceText}>
-                  {unit.distanceKm.toFixed(1).replace(".", ",")} km
+                  {unit.distanceKm === null ? "CNES" : `${unit.distanceKm.toFixed(1).replace(".", ",")} km`}
                 </Text>
               </View>
             </View>
@@ -102,7 +164,7 @@ export default function Unidades() {
                 accessibilityLabel={`Agendar em ${unit.name}`}
                 style={({ pressed }) => [styles.solidButton, pressed && styles.pressed]}
               >
-                <Text style={styles.solidText}>Agendar</Text>
+                <Text style={styles.solidText}>Planejar</Text>
                 <Feather name="arrow-right" size={15} color="#FFFFFF" />
               </Pressable>
             </View>
@@ -128,6 +190,9 @@ function SortChip({ label, active, onPress }: { label: string; active: boolean; 
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.canvas },
+  emptyState: { alignItems: "center", gap: 8, paddingVertical: 30, paddingHorizontal: 18 },
+  emptyText: { color: palette.muted, fontFamily: fonts.regular, fontSize: 13, textAlign: "center", lineHeight: 20 },
+  retryText: { color: palette.red, fontFamily: fonts.bold, fontSize: 12 },
   header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
   h1: { color: palette.ink, fontFamily: fonts.serif, fontSize: 32, letterSpacing: -0.6 },
   lead: { marginTop: 4, color: palette.muted, fontFamily: fonts.regular, fontSize: 14 },

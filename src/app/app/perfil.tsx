@@ -2,42 +2,96 @@ import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import type { ComponentProps } from "react";
-import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { palette } from "../../constants/palette";
 import { fonts } from "../../constants/theme";
-import {
-  DONATIONS,
-  formatShortDate,
-  normalizeBloodType,
-  nextEligibleDate,
-  startOfDay,
-} from "../../lib/donation";
-import { firstName, getSession } from "../../lib/session";
+import { normalizeBloodType } from "../../lib/donation";
+import { firstName, getSession, signOut as clearSession } from "../../lib/session";
+import { getDonationHistory, getLocalPreferences, saveDonationHistory, saveLocalPreferences, type DonationRecord } from "../../lib/local-data";
 
 type IconName = ComponentProps<typeof Feather>["name"];
-
-const CARD_NUMBER = "4821 0037 6619 0424"; // exemplo; virá do cadastro
 
 export default function Perfil() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const user = getSession();
   const name = firstName(user);
-  const bloodType = normalizeBloodType(user?.bloodType) ?? "A+";
+  const bloodType = normalizeBloodType(user?.bloodType);
 
-  const [reminders, setReminders] = useState(true);
-  const [urgentAlerts, setUrgentAlerts] = useState(true);
+  const [reminders, setReminders] = useState(false);
+  const [urgentAlerts, setUrgentAlerts] = useState(false);
+  const [donations, setDonations] = useState<DonationRecord[]>([]);
+  const [showDonationForm, setShowDonationForm] = useState(false);
+  const [donationDate, setDonationDate] = useState("");
+  const [donationPlace, setDonationPlace] = useState("");
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
-  const lastDonation = DONATIONS[0];
-  const nextDate = nextEligibleDate(lastDonation);
-  const eligible = startOfDay() >= nextDate;
+  useEffect(() => {
+    if (!user?.email) return;
+    getLocalPreferences(user.email).then((preferences) => {
+      setReminders(preferences.reminders);
+      setUrgentAlerts(preferences.urgentAlerts);
+    });
+    getDonationHistory(user.email).then(setDonations);
+  }, [user?.email]);
+
+  async function addDonationRecord() {
+    setHistoryError(null);
+    const match = donationDate.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!match) {
+      setHistoryError("Informe a data no formato DD/MM/AAAA.");
+      return;
+    }
+    const [, dayText, monthText, yearText] = match;
+    const day = Number(dayText);
+    const month = Number(monthText);
+    const year = Number(yearText);
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day || date > new Date()) {
+      setHistoryError("Informe uma data válida, que não seja futura.");
+      return;
+    }
+    if (!user?.email) return;
+
+    const record: DonationRecord = {
+      id: `${Date.now()}`,
+      date: `${yearText}-${monthText}-${dayText}`,
+      ...(donationPlace.trim() ? { unitName: donationPlace.trim() } : {}),
+    };
+    const updated = [...donations, record].sort((a, b) => b.date.localeCompare(a.date));
+    await saveDonationHistory(user.email, updated);
+    setDonations(updated);
+    setDonationDate("");
+    setDonationPlace("");
+    setShowDonationForm(false);
+  }
+
+  const lastDonation = donations[0]?.date
+    ? new Date(`${donations[0].date}T00:00:00`).toLocaleDateString("pt-BR")
+    : "—";
+
+  function updatePreferences(next: { reminders?: boolean; urgentAlerts?: boolean }) {
+    const updated = {
+      reminders: next.reminders ?? reminders,
+      urgentAlerts: next.urgentAlerts ?? urgentAlerts,
+    };
+    setReminders(updated.reminders);
+    setUrgentAlerts(updated.urgentAlerts);
+    if (user?.email) void saveLocalPreferences(user.email, updated);
+  }
 
   function signOut() {
     Alert.alert("Sair da conta", "Tem certeza que deseja sair?", [
       { text: "Cancelar", style: "cancel" },
-      { text: "Sair", style: "destructive", onPress: () => router.replace("/") },
+      {
+        text: "Sair",
+        style: "destructive",
+        onPress: () => {
+          void clearSession().then(() => router.replace("/login"));
+        },
+      },
     ]);
   }
 
@@ -52,11 +106,15 @@ export default function Perfil() {
       {/* identidade */}
       <View style={styles.identity}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
+          {user?.profilePhotoUrl ? (
+            <Image source={{ uri: user.profilePhotoUrl }} style={styles.avatarImage} />
+          ) : (
+            <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
+          )}
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.name}>{user?.name ?? name}</Text>
-          <Text style={styles.identitySub}>Doador do tipo {bloodType}</Text>
+        <Text style={styles.identitySub}>{bloodType ? `Tipo sanguíneo informado: ${bloodType}` : "Tipo sanguíneo não informado"}</Text>
         </View>
       </View>
 
@@ -69,15 +127,15 @@ export default function Perfil() {
       >
         <View style={styles.cardTop}>
           <Text style={styles.cardBrand}>Doe+</Text>
-          <Text style={styles.cardKind}>Carteirinha do doador</Text>
+          <Text style={styles.cardKind}>Perfil DOE+</Text>
         </View>
 
         <Text style={styles.cardName}>{user?.name ?? name}</Text>
 
         <View style={styles.cardBottom}>
           <View>
-            <Text style={styles.cardLabel}>Nº de registro</Text>
-            <Text style={styles.cardValue}>{CARD_NUMBER}</Text>
+            <Text style={styles.cardLabel}>E-mail da conta</Text>
+            <Text style={styles.cardValue}>{user?.email ?? "—"}</Text>
           </View>
           <View style={styles.cardBloodBox}>
             <Text style={styles.cardBlood}>{bloodType}</Text>
@@ -87,49 +145,78 @@ export default function Perfil() {
         <View style={styles.cardRing} />
       </LinearGradient>
 
-      {/* elegibilidade */}
-      <View style={[styles.statusCard, eligible ? styles.statusOk : styles.statusWait]}>
-        <View style={[styles.statusIcon, { backgroundColor: eligible ? palette.success : palette.red }]}>
-          <Feather name={eligible ? "check" : "clock"} size={16} color="#FFFFFF" />
+      {/* orientação de elegibilidade */}
+      <View style={[styles.statusCard, styles.statusWait]}>
+        <View style={[styles.statusIcon, { backgroundColor: palette.red }]}>
+          <Feather name="info" size={16} color="#FFFFFF" />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.statusTitle}>
-            {eligible ? "Você está apto para doar" : "Ainda não é o momento"}
-          </Text>
-          <Text style={styles.statusText}>
-            {eligible
-              ? "Escolha uma unidade e agende sua próxima doação."
-              : `Próxima doação liberada a partir de ${formatShortDate(nextDate)}.`}
-          </Text>
+          <Text style={styles.statusTitle}>Confirme sua elegibilidade na unidade</Text>
+          <Text style={styles.statusText}>A equipe do hemocentro avalia os critérios e o intervalo adequado para cada doador.</Text>
         </View>
       </View>
 
       {/* métricas */}
       <View style={styles.metrics}>
-        <Metric value={String(DONATIONS.length)} label="doações" />
-        <Metric value={formatShortDate(lastDonation.date)} label="última doação" />
-        <Metric value={bloodType} label="tipo" />
+        <Metric value={String(donations.length)} label="doações registradas" />
+        <Metric value={lastDonation} label="última registrada" />
+        <Metric value={bloodType ?? "—"} label="tipo" />
       </View>
 
       {/* histórico */}
       <Section title="Histórico">
-        {DONATIONS.map((d, i) => (
-          <View key={d.id} style={[styles.row, i > 0 && styles.rowBorder]}>
-            <View style={styles.rowIcon}>
-              <Feather name="droplet" size={15} color={palette.red} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>{d.unitName}</Text>
-              <Text style={styles.rowSub}>{formatShortDate(d.date)}</Text>
-            </View>
+        <View style={styles.row}>
+          <View style={styles.rowIcon}><Feather name="info" size={15} color={palette.red} /></View>
+          <Text style={[styles.rowTitle, { flex: 1 }]}>Registros adicionados por você ficam salvos somente neste aparelho e não são verificados pelo hemocentro.</Text>
+        </View>
+        {donations.slice(0, 3).map((record) => (
+          <View key={record.id} style={styles.historyItem}>
+            <Text style={styles.historyDate}>{new Date(`${record.date}T00:00:00`).toLocaleDateString("pt-BR")}</Text>
+            {record.unitName ? <Text style={styles.historyPlace}>{record.unitName}</Text> : null}
           </View>
         ))}
+        {showDonationForm ? (
+          <View style={styles.historyForm}>
+            <TextInput
+              value={donationDate}
+              onChangeText={setDonationDate}
+              placeholder="Data da doação (DD/MM/AAAA)"
+              placeholderTextColor={palette.faint}
+              keyboardType="numbers-and-punctuation"
+              style={styles.historyInput}
+              accessibilityLabel="Data da doação"
+            />
+            <TextInput
+              value={donationPlace}
+              onChangeText={setDonationPlace}
+              placeholder="Unidade (opcional)"
+              placeholderTextColor={palette.faint}
+              style={styles.historyInput}
+              accessibilityLabel="Unidade onde doou, opcional"
+            />
+            {historyError ? <Text style={styles.historyError}>{historyError}</Text> : null}
+            <View style={styles.historyActions}>
+              <Pressable onPress={() => setShowDonationForm(false)} style={styles.historyCancel}>
+                <Text style={styles.historyCancelText}>Cancelar</Text>
+              </Pressable>
+              <Pressable onPress={() => void addDonationRecord()} style={styles.historySave}>
+                <Text style={styles.historySaveText}>Salvar no aparelho</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <Pressable onPress={() => setShowDonationForm(true)} style={styles.historyAdd} accessibilityRole="button">
+            <Feather name="plus" size={15} color={palette.red} />
+            <Text style={styles.historyAddText}>Registrar doação realizada</Text>
+          </Pressable>
+        )}
       </Section>
 
       {/* configurações */}
       <Section title="Configurações">
-        <SwitchRow icon="bell" label="Lembretes de doação" value={reminders} onChange={setReminders} />
-        <SwitchRow icon="alert-circle" label="Alertas de urgência" value={urgentAlerts} onChange={setUrgentAlerts} />
+        <SwitchRow icon="bell" label="Lembretes de doação" value={reminders} onChange={(value) => updatePreferences({ reminders: value })} />
+        <SwitchRow icon="alert-circle" label="Alertas de urgência" value={urgentAlerts} onChange={(value) => updatePreferences({ urgentAlerts: value })} />
+        <Text style={styles.settingsNote}>Suas preferências ficam salvas neste aparelho. Ativar o botão ainda não envia notificações; isso será conectado depois.</Text>
         <NavRow icon="droplet" label="Tipo sanguíneo" onPress={() => router.push("/app/tip_sanguineo")} />
         <NavRow icon="map-pin" label="Unidades parceiras" onPress={() => router.push("/app/unidades")} />
       </Section>
@@ -165,11 +252,13 @@ function SwitchRow({
   label,
   value,
   onChange,
+  disabled = false,
 }: {
   icon: IconName;
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <View style={styles.row}>
@@ -180,6 +269,7 @@ function SwitchRow({
       <Switch
         value={value}
         onValueChange={onChange}
+        disabled={disabled}
         trackColor={{ false: palette.line, true: "#F5A3A9" }}
         thumbColor={value ? palette.red : "#FFFFFF"}
       />
@@ -218,6 +308,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#F5C2C2",
   },
+  avatarImage: { width: 56, height: 56, borderRadius: 28 },
   avatarText: { color: palette.redDeep, fontFamily: fonts.extrabold, fontSize: 20 },
   name: { color: palette.ink, fontFamily: fonts.bold, fontSize: 17 },
   identitySub: { marginTop: 2, color: palette.muted, fontFamily: fonts.regular, fontSize: 13 },
@@ -290,6 +381,20 @@ const styles = StyleSheet.create({
   rowIcon: { width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: palette.redSoft },
   rowTitle: { color: palette.ink, fontFamily: fonts.bold, fontSize: 14 },
   rowSub: { marginTop: 2, color: palette.muted, fontFamily: fonts.regular, fontSize: 12 },
+  settingsNote: { paddingBottom: 14, color: palette.muted, fontFamily: fonts.regular, fontSize: 11, lineHeight: 17 },
+  historyItem: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 10, borderTopWidth: 1, borderColor: palette.line },
+  historyDate: { color: palette.ink, fontFamily: fonts.bold, fontSize: 13 },
+  historyPlace: { flex: 1, marginLeft: 12, textAlign: "right", color: palette.muted, fontFamily: fonts.regular, fontSize: 12 },
+  historyAdd: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginVertical: 10, borderWidth: 1, borderColor: palette.line, borderRadius: 13, backgroundColor: palette.surface },
+  historyAddText: { color: palette.red, fontFamily: fonts.bold, fontSize: 12 },
+  historyForm: { gap: 10, paddingTop: 10, paddingBottom: 12 },
+  historyInput: { minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: palette.line, borderRadius: 12, backgroundColor: palette.canvas, color: palette.ink, fontFamily: fonts.regular, fontSize: 13 },
+  historyError: { color: palette.red, fontFamily: fonts.bold, fontSize: 12 },
+  historyActions: { flexDirection: "row", gap: 10 },
+  historyCancel: { flex: 1, minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: palette.canvas },
+  historyCancelText: { color: palette.muted, fontFamily: fonts.bold, fontSize: 12 },
+  historySave: { flex: 1, minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: palette.red },
+  historySaveText: { color: "#FFFFFF", fontFamily: fonts.bold, fontSize: 12 },
 
   signOut: {
     marginTop: 28,

@@ -3,25 +3,39 @@ import { LinearGradient } from "expo-linear-gradient";
 import { ImageBackground, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Brand from "../components/Brand";
 import { colors, fonts } from "../constants/theme";
+import { useEffect, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getUnits } from "../lib/units";
 
 const PHOTO =
   "https://images.unsplash.com/photo-1615461066159-fea0960485d5?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=84&w=1100";
 
 const VALUES = [
-  { n: "01", text: "Descubra onde sua doação faz falta." },
-  { n: "02", text: "Agende em poucos toques, sem burocracia." },
-  { n: "03", text: "Acompanhe as vidas que seu gesto alcançou." },
+  { n: "01", text: "Encontre serviços de hemoterapia no Distrito Federal." },
+  { n: "02", text: "Escolha uma data e confirme com a unidade." },
+  { n: "03", text: "Consulte informações educativas sobre tipos sanguíneos." },
 ];
 
 export default function Landing() {
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const [unitCount, setUnitCount] = useState<number | null>(null);
+  useEffect(() => {
+    getUnits().then((units) => setUnitCount(units.length)).catch(() => setUnitCount(null));
+  }, []);
   const visualWidth = width - 36;
   const photoWidth = visualWidth * 0.9;
   const photoRadius = photoWidth * 0.48;
   const roseWidth = visualWidth * 0.83;
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={{ paddingTop: Platform.OS === "ios" ? 36 : 12 }}>
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={{
+        paddingTop: Math.max(insets.top, Platform.OS === "ios" ? 36 : 12),
+        paddingBottom: Math.max(insets.bottom, 16) + 24,
+      }}
+    >
       {/* nav */}
       <View style={styles.nav}>
         <Brand />
@@ -47,8 +61,7 @@ export default function Landing() {
         </Text>
 
         <Text style={styles.description}>
-          O DOE+ conecta você aos hemocentros da sua cidade, mostra onde há urgência e transforma cada doação em
-          impacto visível.
+          O DOE+ ajuda você a encontrar serviços de hemoterapia no Distrito Federal e a confirmar diretamente com a unidade antes de ir.
         </Text>
 
         <Link href="/cadastro" asChild>
@@ -65,12 +78,12 @@ export default function Landing() {
 
         <View style={styles.proof}>
           <View style={styles.proofItem}>
-            <Text style={styles.proofNumber}>8.240</Text>
-            <Text style={styles.proofLabel}>bolsas coletadas</Text>
+          <Text style={styles.proofNumber}>{unitCount === null ? "CNES" : unitCount}</Text>
+          <Text style={styles.proofLabel}>serviços no DF</Text>
           </View>
           <View style={styles.proofItem}>
-            <Text style={styles.proofNumber}>24.700</Text>
-            <Text style={styles.proofLabel}>vidas impactadas</Text>
+          <Text style={styles.proofNumber}>Perto</Text>
+          <Text style={styles.proofLabel}>ordenação por localização</Text>
           </View>
         </View>
       </View>
@@ -116,15 +129,15 @@ export default function Landing() {
         </ImageBackground>
 
         <View style={styles.ticket}>
-          <Text style={styles.ticketTitle}>PRECISAM DE VOCÊ HOJE</Text>
+          <Text style={styles.ticketTitle}>FONTE OFICIAL</Text>
           <View style={styles.ticketTypes}>
-            {["O−", "A−", "AB−"].map((t) => (
+            {["DF", "CNES"].map((t) => (
               <View key={t} style={styles.ticketChip}>
                 <Text style={styles.ticketChipText}>{t}</Text>
               </View>
             ))}
           </View>
-          <Text style={styles.ticketFoot}>3 hemocentros próximos</Text>
+          <Text style={styles.ticketFoot}>Serviços de hemoterapia</Text>
         </View>
 
         <View style={[styles.orbit, styles.orbitOne]} />
@@ -133,7 +146,7 @@ export default function Landing() {
 
       {/* valores */}
       <View style={styles.values}>
-        <Text style={styles.valuesTitle}>DO COMEÇO AO IMPACTO</Text>
+          <Text style={styles.valuesTitle}>INFORMAÇÃO PARA SUA DOAÇÃO</Text>
         {VALUES.map((v) => (
           <View key={v.n} style={styles.valueRow}>
             <Text style={styles.valueNumber}>{v.n}</Text>
