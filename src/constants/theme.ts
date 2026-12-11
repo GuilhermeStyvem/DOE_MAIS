@@ -1,6 +1,6 @@
 // Tokens extraídos do styles.css da versão web do DOE+.
 export const colors = {
-  bg: "#F8F5F1",
+  bg: "#FAF7F5",
   ink: "#2D2020",
   dark: "#2E2222",
   crimson: "#9D122B",

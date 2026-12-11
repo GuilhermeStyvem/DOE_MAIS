@@ -1,10 +1,10 @@
 import { Feather } from "@expo/vector-icons";
 import * as Location from "expo-location";
-import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Share,
   Linking,
   Pressable,
   RefreshControl,
@@ -18,18 +18,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { palette } from "../../constants/palette";
 import { fonts } from "../../constants/theme";
 import { sortUnitsByDistance } from "../../lib/geo";
+import { AGENDA_URL } from "../../lib/links";
+import { UnitsMap } from "../../components/UnitsMap";
 import { getUnits, Unit } from "../../lib/units";
 
 type SortMode = "distance" | "name";
 
 export default function Unidades() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const [sort, setSort] = useState<SortMode>("distance");
   const [search, setSearch] = useState("");
   const [unitRecords, setUnitRecords] = useState<Unit[]>([]);
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locationStatus, setLocationStatus] = useState<string>("Buscando GPS...");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -129,8 +131,14 @@ export default function Unidades() {
     );
   }
 
-  function scheduleAt(unit: Unit) {
-    router.push({ pathname: "/app/agenda", params: { unit: unit.id } });
+  function shareUnit(unit: Unit) {
+    void Share.share({
+      message: `Doe sangue! ${unit.name}\n${unit.address}\nHorário: ${unit.hours}\nTelefone: ${unit.phone}\nConfirme as informações com a unidade. Via DOE+`,
+    });
+  }
+
+  function scheduleAt() {
+    void Linking.openURL(AGENDA_URL);
   }
 
   return (
@@ -138,6 +146,7 @@ export default function Unidades() {
       <View style={styles.header}>
         <Text style={styles.h1}>Unidades</Text>
         <Text style={styles.lead}>
+          O agendamento é feito pelo canal oficial, fora do app.{"\n"}
           Serviços de hemoterapia no Distrito Federal ({locationStatus}). Entre em contato antes de se deslocar.
         </Text>
 
@@ -222,8 +231,10 @@ export default function Unidades() {
           </View>
         ) : null}
 
+        <UnitsMap units={units} selectedId={selectedId} user={location} />
+
         {units.map((unit) => (
-          <View key={unit.id} style={styles.card}>
+          <Pressable key={unit.id} onPress={() => setSelectedId(unit.id)} accessibilityRole="button" accessibilityLabel={`Mostrar ${unit.name} no mapa`} style={[styles.card, selectedId === unit.id && { borderColor: palette.red }]}>
             <View style={styles.cardTop}>
               <View style={styles.iconBox}>
                 <Feather name="map-pin" size={18} color={palette.red} />
@@ -268,16 +279,24 @@ export default function Unidades() {
                 <Feather name="phone" size={16} color={palette.redDeep} />
               </Pressable>
               <Pressable
-                onPress={() => scheduleAt(unit)}
+                onPress={() => shareUnit(unit)}
                 accessibilityRole="button"
-                accessibilityLabel={`Agendar em ${unit.name}`}
+                accessibilityLabel={`Compartilhar ${unit.name}`}
+                style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+              >
+                <Feather name="share-2" size={16} color={palette.redDeep} />
+              </Pressable>
+              <Pressable
+                onPress={() => scheduleAt()}
+                accessibilityRole="button"
+                accessibilityLabel="Agendar no canal oficial. O agendamento é feito fora do app."
                 style={({ pressed }) => [styles.solidButton, pressed && styles.pressed]}
               >
-                <Text style={styles.solidText}>Planejar</Text>
+                <Text style={[styles.solidText, { flexShrink: 1, textAlign: "center" }]}>Agendar no canal oficial</Text>
                 <Feather name="arrow-right" size={15} color="#FFFFFF" />
               </Pressable>
             </View>
-          </View>
+          </Pressable>
         ))}
       </ScrollView>
     </View>

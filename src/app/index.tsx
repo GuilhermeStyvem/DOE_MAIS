@@ -12,7 +12,7 @@ const PHOTO =
 
 const VALUES = [
   { n: "01", text: "Encontre serviços de hemoterapia no Distrito Federal." },
-  { n: "02", text: "Escolha uma data e confirme com a unidade." },
+  { n: "02", text: "Veja como agendar nos canais oficiais." },
   { n: "03", text: "Consulte informações educativas sobre tipos sanguíneos." },
 ];
 

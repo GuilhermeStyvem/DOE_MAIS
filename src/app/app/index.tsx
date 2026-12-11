@@ -1,8 +1,12 @@
+import { DonorGuide } from "../../components/DonorGuide";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
-import { useEffect, useState } from "react";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { PressableScale } from "../../components/AnimatedPrimitives";
+import { ImpactoDaDoacao, PrimeiraDoacao } from "../../components/HomeSections";
+import ScrollReveal from "../../components/ScrollReveal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Brand from "../../components/Brand";
 import { colors, fonts } from "../../constants/theme";
@@ -56,9 +60,14 @@ export default function Home() {
       .catch(() => setFeaturedUnit(null));
   }, []);
 
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const { height: viewportHeight } = useWindowDimensions();
+
   return (
-    <ScrollView
+    <Animated.ScrollView
       style={styles.page}
+      onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+      scrollEventThrottle={16}
       contentContainerStyle={{
         paddingTop: Math.max(insets.top, Platform.OS === "android" ? 28 : 0),
         paddingBottom: Math.max(insets.bottom, 16) + 24,
@@ -76,7 +85,8 @@ export default function Home() {
       </View>
 
       {/* intro */}
-      <View style={styles.intro}>
+      <ScrollReveal scrollY={scrollY} viewportHeight={viewportHeight} delay={0}>
+<View style={styles.intro}>
         <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>SUA REDE DE VIDA</Text>
           <Text style={styles.h1}>Olá, {name}.</Text>
@@ -87,9 +97,11 @@ export default function Home() {
           <Text style={styles.streakLabel}>tipo sanguíneo</Text>
         </View>
       </View>
+      </ScrollReveal>
 
       {/* hero */}
-      <View style={styles.hero}>
+      <ScrollReveal scrollY={scrollY} viewportHeight={viewportHeight} delay={120}>
+<View style={styles.hero}>
         <View style={styles.heroPhoto}>
           <Image source={{ uri: HERO_PHOTO }} style={StyleSheet.absoluteFill} resizeMode="cover" />
           <LinearGradient
@@ -121,18 +133,20 @@ export default function Home() {
           </Text>
 
           <Link href="/app/unidades" asChild>
-            <Pressable style={styles.primaryAction} accessibilityRole="link">
+            <PressableScale style={styles.primaryAction} accessibilityRole="link">
               <Text style={styles.primaryActionText}>Ver unidades</Text>
               <Feather name="arrow-right" size={16} color="#8F1029" />
-            </Pressable>
+            </PressableScale>
           </Link>
         </View>
 
         <Text style={styles.heroBlood}>{bloodType ?? "DOE+"}</Text>
       </View>
+      </ScrollReveal>
 
       {/* próximo passo */}
-      <View style={styles.nextStep}>
+      <ScrollReveal scrollY={scrollY} viewportHeight={viewportHeight} delay={0}>
+<View style={styles.nextStep}>
         <View style={styles.sectionHeading}>
           <View>
             <Text style={[styles.eyebrow, { marginBottom: 3 }]}>SERVIÇOS NO DISTRITO FEDERAL</Text>
@@ -168,9 +182,11 @@ export default function Home() {
           </Pressable>
         </Link>
       </View>
+      </ScrollReveal>
 
       {/* direitos e benefícios do doador */}
-      <View style={styles.benefitsSection}>
+      <ScrollReveal scrollY={scrollY} viewportHeight={viewportHeight} delay={0}>
+<View style={styles.benefitsSection}>
         <View style={styles.benefitsHeader}>
           <Text style={[styles.eyebrow, { marginBottom: 3 }]}>CONHEÇA SEUS DIREITOS</Text>
           <Text style={styles.h2}>Benefícios de ser doador</Text>
@@ -206,7 +222,18 @@ export default function Home() {
           ))}
         </ScrollView>
       </View>
-    </ScrollView>
+      </ScrollReveal>
+      <ScrollReveal scrollY={scrollY} viewportHeight={viewportHeight}>
+        <ImpactoDaDoacao />
+      </ScrollReveal>
+      <ScrollReveal scrollY={scrollY} viewportHeight={viewportHeight}>
+        <PrimeiraDoacao />
+      </ScrollReveal>
+      <ScrollReveal scrollY={scrollY} viewportHeight={viewportHeight}>
+        <DonorGuide />
+      </ScrollReveal>
+      <Link href="/app/sobre" style={{ padding: 20, color: "#9D122B", fontWeight: "700" }}>Sobre e fontes</Link>
+    </Animated.ScrollView>
   );
 }
 

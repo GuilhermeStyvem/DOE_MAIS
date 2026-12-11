@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import BackButton from "./BackButton";
 import { Link, useRouter } from "expo-router";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
@@ -207,6 +208,7 @@ export default function AuthForm({ mode }: Props) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {isRegister ? <BackButton /> : null}
         <Brand />
         <View style={styles.spacer} />
 

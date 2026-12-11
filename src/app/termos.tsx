@@ -16,7 +16,7 @@ export default function Termos() {
         },
         {
           title: "Agendamento e estoque",
-          body: "O DOE+ ainda não consulta vagas de doação nem confirma reservas, e não fornece níveis de estoque sanguíneo em tempo real. A tela de agenda serve para escolher uma data de preferência e ligar para a unidade.",
+          body: "O DOE+ ainda não consulta vagas de doação nem confirma reservas, e não fornece níveis de estoque sanguíneo. O agendamento é feito somente pelos canais oficiais, fora do aplicativo.",
         },
         {
           title: "Urgências",

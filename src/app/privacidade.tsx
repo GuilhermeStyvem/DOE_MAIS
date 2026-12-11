@@ -16,7 +16,7 @@ export default function Privacidade() {
         },
         {
           title: "Conta e dados pessoais",
-          body: "Nesta versão local, cadastro, perfil, foto, preferências, registros manuais de doação e planejamento da Agenda ficam no armazenamento do aparelho. A senha não é guardada em texto puro. A recuperação de senha local não verifica a propriedade do e-mail. Quando houver sincronização com backend, o responsável deverá informar controlador, operadores, armazenamento, retenção e canal para pedidos de titulares.",
+          body: "Nesta versão local, cadastro, perfil, foto, preferências, registros manuais de doação e lembrete de doação ficam no armazenamento do aparelho. A senha não é guardada em texto puro. A recuperação de senha local não verifica a propriedade do e-mail. Quando houver sincronização com backend, o responsável deverá informar controlador, operadores, armazenamento, retenção e canal para pedidos de titulares.",
         },
         {
           title: "Contato e atualização",

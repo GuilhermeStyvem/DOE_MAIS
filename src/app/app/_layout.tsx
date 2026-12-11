@@ -1,4 +1,4 @@
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Redirect, Tabs } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View, type ColorValue } from "react-native";
@@ -16,6 +16,14 @@ function tabIcon(name: IconName) {
       </View>
     );
   };
+}
+
+function campaignIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
+  return (
+    <View style={[styles.pill, focused && styles.pillActive]}>
+      <MaterialCommunityIcons name="bullhorn-outline" size={20} color={color} />
+    </View>
+  );
 }
 
 export default function AppTabs() {
@@ -64,9 +72,10 @@ export default function AppTabs() {
     >
       <Tabs.Screen name="index" options={{ title: "Início", tabBarIcon: tabIcon("home") }} />
       <Tabs.Screen name="unidades" options={{ title: "Unidades", tabBarIcon: tabIcon("map-pin") }} />
-      <Tabs.Screen name="agenda" options={{ title: "Agenda", tabBarIcon: tabIcon("calendar") }} />
+      <Tabs.Screen name="campanhas" options={{ title: "Campanhas", tabBarIcon: campaignIcon }} />
       <Tabs.Screen name="tip_sanguineo" options={{ title: "Sangue", tabBarIcon: tabIcon("droplet") }} />
       <Tabs.Screen name="perfil" options={{ title: "Perfil", tabBarIcon: tabIcon("user") }} />
+      <Tabs.Screen name="sobre" options={{ href: null }} />
     </Tabs>
   );
 }

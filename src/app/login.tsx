@@ -17,7 +17,10 @@
  * ---------------------------------------------------------------------------
  */
 
-import { Feather } from "@expo/vector-icons";
+import { fonts } from "../constants/theme";
+import BackButton from "../components/BackButton";
+import { AntDesign, Feather } from "@expo/vector-icons";
+import { useGoogleLogin } from "../hooks/useGoogleLogin";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link, useRouter } from "expo-router";
@@ -44,15 +47,15 @@ import { establishSession } from "../lib/session";
 // Design tokens — mesma paleta da Home e do Cadastro
 // -----------------------------------------------------------------------------
 const colors = {
-  maroon: "#7A0F16",
-  blood: "#B3161F",
-  bloodBright: "#E11D2E",
-  bg: "#FFFFFF",
-  surface: "#FFFFFF",
-  ink: "#1A1A1A",
-  inkSoft: "#5C5C5C",
-  inkFaint: "#9A9A9A",
-  line: "#ECECEC",
+  maroon: "#7A0C20",
+  blood: "#9D122B",
+  bloodBright: "#AE1832",
+  bg: "#FAF7F5",
+  surface: "#FFFDFB",
+  ink: "#261B1B",
+  inkSoft: "#756666",
+  inkFaint: "#8D7D79",
+  line: "#E8DED8",
 } as const;
 
 const spacing = { xs: 6, sm: 12, md: 20, lg: 32, xl: 48 };
@@ -62,8 +65,8 @@ const type = {
   body: Platform.select({ ios: "System", android: "sans-serif", default: "System" }),
 };
 
-const markGradient = [colors.bloodBright, colors.blood] as const;
-const topGradient = [colors.maroon, colors.blood, colors.bloodBright] as const;
+const markGradient = [colors.blood, colors.maroon] as const;
+const topGradient = ["#4F0816", colors.maroon, colors.blood] as const;
 
 // -----------------------------------------------------------------------------
 // Schema de validação
@@ -215,6 +218,12 @@ function FormField({
 export default function Login() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { entrarComGoogle, erroGoogle, carregandoGoogle } = useGoogleLogin(() => router.replace("/app"));
+
+  async function handleEntrarComoVisitante() {
+    await establishSession("visitante-local", { email: "visitante@doe.local", name: "Visitante" });
+    router.replace("/app");
+  }
   const [isLoading, setIsLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -253,6 +262,9 @@ export default function Login() {
         keyboardShouldPersistTaps="handled"
       >
         <LinearGradient colors={topGradient} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={styles.top}>
+          <View style={styles.backRow}>
+            <BackButton fallbackHref="/" color="#FFFFFF" />
+          </View>
           <LinearGradient colors={markGradient} style={styles.mark}>
             <Feather name="droplet" size={20} color={colors.surface} />
           </LinearGradient>
@@ -298,6 +310,16 @@ export default function Login() {
             )}
           />
 
+          <Pressable onPress={() => void entrarComGoogle()} disabled={carregandoGoogle} accessibilityRole="button" accessibilityLabel="Continuar com o Google" style={styles.googleButton}>
+            <AntDesign name="google" size={18} color={colors.ink} />
+            <Text style={styles.googleText}>{carregandoGoogle ? "Entrando..." : "Continuar com o Google"}</Text>
+          </Pressable>
+          {erroGoogle ? <Text style={styles.feedbackText} accessibilityRole="alert">{erroGoogle}</Text> : null}
+
+          <Pressable onPress={() => void handleEntrarComoVisitante()} accessibilityRole="button" style={styles.visitorButton}>
+            <Text style={styles.visitorText}>Explorar sem cadastro (Modo Visitante)</Text>
+          </Pressable>
+
           {feedback ? (
             <Text style={styles.feedbackText} accessibilityRole="alert">
               {feedback}
@@ -341,6 +363,11 @@ export default function Login() {
 // -----------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
+  backRow: { alignSelf: "stretch", marginBottom: 12 },
+  googleButton: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  googleText: { color: colors.ink, fontFamily: fonts.extrabold, fontSize: 14 },
+  visitorButton: { minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.blood },
+  visitorText: { color: colors.blood, fontFamily: fonts.extrabold, fontSize: 14 },
   root: { flex: 1, backgroundColor: colors.bg },
   scrollContent: { flexGrow: 1, paddingBottom: spacing.xl },
 

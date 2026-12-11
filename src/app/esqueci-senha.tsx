@@ -1,3 +1,4 @@
+import BackButton from "../components/BackButton";
 import { Link } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput } from "react-native";
@@ -45,6 +46,7 @@ export default function ForgotPassword() {
         contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 32 }]}
         keyboardShouldPersistTaps="handled"
       >
+        <BackButton />
         <Brand />
         <Text style={styles.title}>Recuperar acesso</Text>
         <Text style={styles.description}>No modo local, a senha pode ser redefinida neste aparelho. Essa alteração não verifica a propriedade do e-mail.</Text>

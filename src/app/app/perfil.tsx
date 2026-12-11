@@ -1,10 +1,11 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import type { ComponentProps } from "react";
 import { useEffect, useState } from "react";
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { DonationReminder } from "../../components/DonationReminder";
 import { palette } from "../../constants/palette";
 import { fonts } from "../../constants/theme";
 import { normalizeBloodType } from "../../lib/donation";
@@ -82,16 +83,22 @@ export default function Perfil() {
     if (user?.email) void saveLocalPreferences(user.email, updated);
   }
 
+  async function sairDaConta() {
+    try {
+      await clearSession();
+    } finally {
+      router.replace("/");
+    }
+  }
+
   function signOut() {
+    if (Platform.OS === "web") {
+      if (window.confirm("Tem certeza que deseja sair?")) void sairDaConta();
+      return;
+    }
     Alert.alert("Sair da conta", "Tem certeza que deseja sair?", [
       { text: "Cancelar", style: "cancel" },
-      {
-        text: "Sair",
-        style: "destructive",
-        onPress: () => {
-          void clearSession().then(() => router.replace("/login"));
-        },
-      },
+      { text: "Sair", style: "destructive", onPress: () => void sairDaConta() },
     ]);
   }
 
@@ -220,6 +227,9 @@ export default function Perfil() {
         <NavRow icon="droplet" label="Tipo sanguíneo" onPress={() => router.push("/app/tip_sanguineo")} />
         <NavRow icon="map-pin" label="Unidades parceiras" onPress={() => router.push("/app/unidades")} />
       </Section>
+
+      <Link href="/app/sobre" style={{ color: "#9D122B", fontWeight: "700", paddingVertical: 12 }}>Sobre e fontes</Link>
+      <DonationReminder email={getSession()?.email ?? ""} />
 
       <Pressable onPress={signOut} style={styles.signOut} accessibilityRole="button">
         <Feather name="log-out" size={16} color={palette.redDeep} />
