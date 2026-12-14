@@ -1,56 +1,85 @@
-# Welcome to your Expo app 👋
+# DOE+ — apoio à doação de sangue no Distrito Federal
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+O **DOE+** é um aplicativo móvel acadêmico, desenvolvido em equipe com **Expo, React Native, TypeScript e Expo Router**, que ajuda a encontrar serviços de hemoterapia no Distrito Federal, consultar conteúdo educativo sobre tipos sanguíneos e planejar o contato com uma unidade.
 
-## Get started
+## Baixar o aplicativo (Android)
 
-1. Install dependencies
+**[Baixar o APK do DOE+](https://expo.dev/artifacts/eas/lMKIemi3pRh0NWMjFYZGxkZ37yZPPt6hJO5Dpgcs-j4.apk)**
 
-   ```bash
-   npm install
-   ```
+É um build de desenvolvimento/protótipo acadêmico, gerado via EAS (Expo), para instalação manual no Android (o aparelho pode pedir autorização para instalar apps de fora da loja). O aplicativo não está publicado em loja de aplicativos.
 
-2. Start the app
+Aviso: links de artefato do EAS podem expirar. Se o link parar de funcionar, será necessário gerar um novo build e atualizar este endereço.
 
-   ```bash
-   npx expo start
-   ```
+## O front-end
 
-In the output, you'll find options to open the app in a
+- **Navegação por cinco abas** com Expo Router: **Início, Unidades, Agenda, Sangue e Perfil**.
+- **Telas públicas:** inicial, login, cadastro, recuperação de senha, privacidade e termos.
+- **Conta local no aparelho:** cadastro e login funcionam no próprio dispositivo, com token guardado em armazenamento seguro (`expo-secure-store`).
+- **Perfil:** foto de perfil opcional, histórico manual de doações e preferências salvas localmente.
+- **Conteúdo educativo:** informações sobre os oito tipos sanguíneos ABO/Rh.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Localização
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+Na aba **Unidades**, a lista de serviços de hemoterapia pode ser ordenada de duas formas:
 
-## Get a fresh project
+- **Por nome**, sem precisar de permissão de localização;
+- **Por proximidade**, usando a localização do aparelho em uso. Nesse caso, o app mostra uma distância aproximada em linha reta, calculada localmente no dispositivo.
 
-When you're ready, run:
+Quando o registro da unidade tem telefone e/ou coordenadas, o app oferece as ações de **ligar para a unidade** e **abrir no mapa**.
 
-```bash
-npm run reset-project
+Importante: a distância é aproximada e em linha reta — não é a distância por ruas nem uma previsão de tempo de deslocamento.
+
+## Requisições e APIs
+
+A requisição real que o aplicativo faz hoje é à **API pública de estabelecimentos do CNES/Ministério da Saúde**:
+
+```
+https://apidadosabertos.saude.gov.br/cnes/estabelecimentos
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+A consulta filtra por `status=1`, `codigo_uf=53` (Distrito Federal) e `codigo_tipo_unidade=69`, buscando páginas de até 20 registros, até 5 páginas (no máximo 100 estabelecimentos). Os dados retornados são normalizados para a interface, com **cache local de 10 minutos** e **contingência offline** quando a rede falha.
 
-### Other setup steps
+Avisos honestos sobre esses dados:
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- O CNES é um **cadastro administrativo** de estabelecimentos de saúde. Ele **não mostra estoque de sangue, vagas nem confirma agendamento**.
+- Antes de ir a uma unidade, **confirme por telefone com o hemocentro** o atendimento, os horários e os requisitos para doar.
 
-## Learn more
+## Backend futuro (contrato)
 
-To learn more about developing your project with Expo, look at the following resources:
+Hoje a conta do usuário é **local** (no aparelho). O contrato de uma API futura está documentado em [API_CONTRACT.md](API_CONTRACT.md) e prevê:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- `POST /auth/register` — cadastro;
+- `POST /auth/login` — login;
+- `GET /auth/me` — dados do usuário autenticado (Bearer);
+- `POST /auth/password-reset` — recuperação de senha.
 
-## Join the community
+A URL dessa API seria configurada pela variável `EXPO_PUBLIC_API_URL`. Sincronização de conta entre aparelhos, agendamento real, estoque/alertas de sangue e notificações **dependem de integrações futuras** e ainda não existem no aplicativo.
 
-Join our community of developers creating universal apps.
+Documentação do projeto:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- [GUIA_DO_APLICATIVO.md](GUIA_DO_APLICATIVO.md) — guia do aplicativo;
+- [API_CONTRACT.md](API_CONTRACT.md) — contrato da API futura.
+
+## Como rodar o projeto
+
+Pré-requisitos: Node.js e npm instalados.
+
+```bash
+# 1. Instale as dependências
+npm install
+
+# 2. Inicie o servidor de desenvolvimento do Expo
+npx expo start
+```
+
+Depois, abra o projeto em um development build, no emulador Android, no simulador iOS ou no Expo Go, conforme as opções mostradas no terminal. Os builds instaláveis são configurados no arquivo `eas.json` (EAS Build).
+
+## Equipe
+
+Projeto acadêmico desenvolvido em equipe. Integrantes citados no repositório: Marcos Borja Leal. Contribuidores no GitHub: [@GuilhermeStyvem](https://github.com/GuilhermeStyvem), [@AlessandroADS3](https://github.com/AlessandroADS3) e [@Rodrigojesussilva](https://github.com/Rodrigojesussilva).
+
+## Limites importantes
+
+- O DOE+ **não determina se uma pessoa está apta a doar sangue**;
+- O aplicativo **não reserva horário** nem faz agendamento com as unidades;
+- Nada no app substitui a **avaliação e as orientações do hemocentro**.
